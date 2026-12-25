@@ -1,0 +1,96 @@
+// Link cards: a link in, a card with the page's own image out.
+// A static site can't read other sites' HTML, so the preview comes from:
+//   1. the link itself when it points to an image
+//   2. YouTube's own oEmbed endpoint
+//   3. r.jina.ai (20 requests/min per visitor, no key)
+//   4. api.microlink.io (a few requests/day per visitor, no key), which can also screenshot pages without an image
+// If all of them fail, the card keeps the site's initial.
+const Links=(()=>{
+ const KEY="fv-links",KEEP=80;
+ let cache={"https://en.wikipedia.org/wiki/Bokeh":{title:"Bokeh - Wikipedia",image:"https://upload.wikimedia.org/wikipedia/commons/thumb/8/8a/Josefina_with_Bokeh.jpg/500px-Josefina_with_Bokeh.jpg"}};
+ try{Object.assign(cache,JSON.parse(localStorage.getItem(KEY)||"{}"))}catch(e){}
+ const pending=new Map();
+
+ function remember(u,p){
+  delete cache[u];cache[u]=p;
+  const k=Object.keys(cache);k.slice(0,Math.max(0,k.length-KEEP)).forEach(x=>delete cache[x]);
+  try{localStorage.setItem(KEY,JSON.stringify(cache))}catch(e){}
+ }
+
+ // "example.com/x" → "https://example.com/x"; anything that isn't a web address → null
+ function norm(s){
+  s=(s||"").trim();if(!s||/\s/.test(s))return null;
+  if(!/^https?:\/\//i.test(s))s="https://"+s;
+  try{const o=new URL(s);return /^[^.].*\.[^.]{2,}$/.test(o.hostname)&&!o.username?o.href:null}catch(e){return null}
+ }
+ function find(text){
+  const m=(text||"").match(/(?:https?:\/\/|www\.)[^\s<>"]+/gi)||[];
+  return[...new Set(m.map(u=>norm(u.replace(/[.,;:!?)\]]+$/,""))).filter(Boolean))];
+ }
+
+ const img=(u,base)=>{try{const o=new URL(u,base);if(!/^https?:$/.test(o.protocol))return null;o.protocol="https:";return o.href}catch(e){return null}};
+ const get=async(u,headers)=>{
+  const r=await fetch(u,{headers,credentials:"omit",referrerPolicy:"no-referrer",signal:AbortSignal.timeout(12000)});
+  if(!r.ok)throw new Error(r.status);
+  return r.json();
+ };
+ const loads=src=>new Promise(ok=>{const i=new Image();i.referrerPolicy="no-referrer";i.onload=()=>ok(i.naturalWidth);i.onerror=()=>ok(0);i.src=src});
+
+ async function direct(u,o){
+  if(/\.(png|jpe?g|gif|webp|avif)$/i.test(o.pathname)&&await loads(u))return{title:decodeURIComponent(o.pathname.split("/").pop()),image:u};
+ }
+ async function youtube(u,o){
+  const h=o.hostname.replace(/^(www|m|music)\./,"");
+  const id=h=="youtu.be"?o.pathname.slice(1,12):h=="youtube.com"?o.searchParams.get("v")||(o.pathname.match(/^\/(?:shorts|live|embed)\/([\w-]{11})/)||[])[1]:null;
+  if(!id||!/^[\w-]{11}$/.test(id))return;
+  let d={};try{d=await get("https://www.youtube.com/oembed?format=json&url="+encodeURIComponent("https://www.youtube.com/watch?v="+id))}catch(e){}
+  // The 16:9 sizes. When the big one doesn't exist, YouTube answers with a 120px placeholder.
+  const t=`https://i.ytimg.com/vi/${id}/`;
+  return{title:d.title||"YouTube",image:t+(await loads(t+"maxresdefault.jpg")>120?"maxresdefault.jpg":"mqdefault.jpg")};
+ }
+ const jina=engine=>async u=>{
+  const d=(await get("https://r.jina.ai/"+u,{Accept:"application/json","X-Engine":engine,"X-Target-Selector":"title"})).data||{},m=d.metadata||{};
+  const src=[m["og:image"],m["og:image:url"],m["twitter:image"],m["twitter:image:src"]].flat().find(Boolean);
+  return{title:[m["og:title"]].flat()[0]||d.title,image:src&&img(src,d.finalUrl||d.url||u)};
+ };
+ async function microlink(u){
+  const d=(await get("https://api.microlink.io/?screenshot=true&url="+encodeURIComponent(u))).data||{};
+  return{title:d.title,image:img((d.image||d.screenshot||{}).url)};
+ }
+
+ async function load(u){
+  const o=new URL(u);let title;
+  for(const step of [direct,youtube,jina("direct"),jina("browser"),microlink]){
+   try{
+    const p=await step(u,o);
+    title=title||p&&p.title;
+    if(p&&p.image){const r={title:String(title||"").slice(0,140),image:p.image};remember(u,r);return r}
+   }catch(e){}
+  }
+  return title?{title:String(title).slice(0,140)}:null;
+ }
+ function preview(u){
+  if(cache[u])return Promise.resolve(cache[u]);
+  if(!pending.has(u))pending.set(u,load(u).finally(()=>pending.delete(u)));
+  return pending.get(u);
+ }
+
+ function card(link,mini){
+  const u=norm(link);if(!u)return null;
+  const o=new URL(u),d=o.hostname.replace(/^www\./,"");
+  let path=o.pathname+o.search;try{path=decodeURI(path)}catch(e){}
+  const a=el("a","lk"+(mini?" mini":"")),m=el("span","lkm"),t=el("span","lkt"),b=el("b","",d),s=el("span","",path.length>1?path.slice(0,80):u);
+  a.href=u;a.target="_blank";a.rel="noopener noreferrer nofollow";
+  m.append(el("i","",d[0].toUpperCase()));t.append(b,s);a.append(m,t);a.classList.add("wait");
+  preview(u).then(p=>{
+   if(!p)return;
+   if(p.title){b.textContent=p.title;s.textContent=d}
+   if(p.image)return new Promise(ok=>{
+    const i=new Image();i.alt="";i.referrerPolicy="no-referrer";
+    i.onload=()=>{m.replaceChildren(i);ok()};i.onerror=ok;i.src=p.image;
+   });
+  }).catch(()=>{}).then(()=>a.classList.remove("wait"));
+  return a;
+ }
+ return{norm,find,card};
+})();
