@@ -1,10 +1,10 @@
-// Link banners: a link in, a wide banner with the page's own image, title and address out.
+// Link cards: a link in, a 16:8 card with the page's own image, title and address out.
 // A static site can't read other sites' HTML, so the preview comes from:
 //   1. the link itself when it points to an image
 //   2. YouTube's own oEmbed endpoint
 //   3. r.jina.ai (20 requests/min per visitor, no key)
 //   4. api.microlink.io (a few requests/day per visitor, no key), which can also screenshot pages without an image
-// If all of them fail, the banner stays plain grey.
+// If all of them fail, the card stays plain grey.
 // The check mark means: https, the page answered without an error, and its domain isn't on
 // Cloudflare's malware and phishing list. When any of that can't be confirmed, there is no mark.
 const Links=(()=>{
