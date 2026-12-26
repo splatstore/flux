@@ -105,7 +105,7 @@ const Recorder=(()=>{
  function linkPreview(){
   const u=Links.norm(link.value);err.hidden=true;
   if(u===shown)return;
-  shown=u;prevw.replaceChildren(...(u?[Links.card(u,true)]:[]));
+  shown=u;prevw.replaceChildren(...(u?[Links.card(u)]:[]));
  }
  link.oninput=()=>{clearTimeout(lt);lt=setTimeout(linkPreview,600)};
  link.onchange=()=>{clearTimeout(lt);linkPreview()};

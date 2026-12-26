@@ -40,7 +40,7 @@ function render(){
   const s=el("section","slide"),r=v.ar||v.r||9/16,cw=r>=1?640:Math.round(640*r),ch=r>=1?Math.round(640/r):640;s.dataset.i=i;s.style.setProperty("--ar",r);
   s.innerHTML=`<div class="player">${v.src?`<video class="media" loop playsinline preload="${i<2?"auto":"none"}"></video>`:`<canvas class="media" width="${cw}" height="${ch}"></canvas>`}<div class="pp">${ic("play")}</div><div class="info"><b class="usr"></b><span class="cap"></span></div><div class="track" aria-label="Progress bar"><div class="bar"></div></div></div><div class="actions">${["like","cmt","save","more"].map(k=>`<button class="act ${k}" data-k="${k}" aria-label="${L[k]}"><i>${ic(I[k])}</i>${k=="like"||k=="cmt"?"<span></span>":""}</button>`).join("")}</div>`;
   s.querySelector(".usr").textContent=v.user;s.querySelector(".cap").textContent=v.cap;
-  const lk=v.link&&Links.card(v.link,true);if(lk)s.querySelector(".info").prepend(lk);
+  const lk=v.link&&Links.card(v.link);if(lk)s.querySelector(".info").prepend(lk);
   feed.append(s);
   const cv=s.querySelector("canvas.media"),vd=s.querySelector("video");
   if(vd){vd.onloadedmetadata=()=>{if(vd.videoWidth)s.style.setProperty("--ar",vd.videoWidth/vd.videoHeight);realDuration(vd)};vd.src=v.src}
@@ -250,7 +250,7 @@ function comments(i){
   inp.value="";img=null;th.hidden=true;persist();show();upd(V.indexOf(v));
  };
  btn.onclick=send;inp.onkeydown=e=>{if(e.key=="Enter"&&!e.isComposing)send()};
- const lk=v.link&&Links.card(v.link,true);pl.replaceChildren(...(lk?[lk]:[]));pl.hidden=!lk;
+ const lk=v.link&&Links.card(v.link);pl.replaceChildren(...(lk?[lk]:[]));pl.hidden=!lk;
  pf.replaceChildren(th,nm,att,fi,inp,btn);pf.hidden=false;show();
  if(v.remote)Store.comments(v).then(l=>{list=l||[];v.n=list.length;show();const k=V.indexOf(v);if(k>=0)upd(k)}).catch(e=>{console.error(e);if(tok==cmTok)pb.replaceChildren(el("div","empty","Couldn’t load the comments. Close and try again."))});
  if(mob.matches){sh.append(panel);side.classList.remove("open");sh.hidden=false}else{side.append(panel);sh.hidden=true;side.classList.add("open")}
