@@ -68,7 +68,7 @@ const Shared=(()=>{
    await drop(v.path);delete keys()[v.id];persist();
   },
   comments:v=>rpc("comments_of",{p_video:v.id}),
-  comment:(v,c)=>rpc("add_comment",{p_video:v.id,p_username:c.u,p_body:c.t,p_img:c.img||null}),
+  comment:(v,c)=>rpc("add_comment",{p_video:v.id,p_username:c.u,p_body:c.t}),
   report:(v,reason)=>rpc("report_video",{p_video:v.id,p_reason:reason})
  };
 })();

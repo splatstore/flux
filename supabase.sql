@@ -20,10 +20,8 @@ create table if not exists public.comments (
   id bigint generated always as identity primary key,
   video_id uuid not null references public.videos (id) on delete cascade,
   username text not null check (char_length(username) between 1 and 24),
-  body text not null default '' check (char_length(body) <= 1000),
-  img text check (img like 'data:image/jpeg;base64,%' and char_length(img) <= 700000),
-  created_at timestamptz not null default now(),
-  check (body <> '' or img is not null)
+  body text not null check (char_length(body) between 1 and 1000),
+  created_at timestamptz not null default now()
 );
 create index if not exists comments_video on public.comments (video_id, id);
 create table if not exists public.reports (
@@ -42,7 +40,7 @@ create or replace function public.feed() returns json
 language sql stable security definer set search_path = '' as $$
   select coalesce(json_agg(v), '[]'::json) from (
     select id, username, caption, link, link_title, link_image, path, dur, ar,
-      (select count(*) from public.comments c where c.video_id = videos.id) as comments
+      (select count(*) from public.comments c where c.video_id = videos.id and c.body <> '') as comments
     from public.videos order by created_at desc limit 100
   ) v
 $$;
@@ -65,13 +63,14 @@ $$;
 
 create or replace function public.comments_of(p_video uuid) returns json
 language sql stable security definer set search_path = '' as $$
-  select coalesce(json_agg(json_build_object('u', c.username, 't', c.body, 'img', c.img) order by c.id), '[]'::json)
-  from (select * from public.comments where video_id = p_video order by id desc limit 200) c
+  select coalesce(json_agg(json_build_object('u', c.username, 't', c.body) order by c.id), '[]'::json)
+  from (select * from public.comments where video_id = p_video and body <> '' order by id desc limit 200) c
 $$;
 
-create or replace function public.add_comment(p_video uuid, p_username text, p_body text, p_img text) returns void
+drop function if exists public.add_comment(uuid, text, text, text); -- first version, with images
+create or replace function public.add_comment(p_video uuid, p_username text, p_body text) returns void
 language sql security definer set search_path = '' as $$
-  insert into public.comments (video_id, username, body, img) values (p_video, p_username, p_body, p_img)
+  insert into public.comments (video_id, username, body) values (p_video, p_username, p_body)
 $$;
 
 create or replace function public.report_video(p_video uuid, p_reason text) returns void
@@ -86,7 +85,7 @@ $$;
 
 grant execute on function
   public.feed(), public.publish_video(text, text, text, text, text, text, real, real, text), public.delete_video(uuid, text),
-  public.comments_of(uuid), public.add_comment(uuid, text, text, text), public.report_video(uuid, text), public.video_in_use(text)
+  public.comments_of(uuid), public.add_comment(uuid, text, text), public.report_video(uuid, text), public.video_in_use(text)
 to anon;
 
 -- Video files: 50 MB at most (the free plan's limit), video formats only.

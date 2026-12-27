@@ -51,7 +51,7 @@ function render(){
 }
 
 function upd(i){
- const {el:s,v}=items[i],q=k=>s.querySelector("."+k),n=v.remote?v.n:(S.cm[v.id]||[]).length+v.cm.length;
+ const {el:s,v}=items[i],q=k=>s.querySelector("."+k),n=v.remote?v.n:own(v).length+v.cm.length;
  q("like").classList.toggle("on",!!S.liked[v.id]);q("like span").textContent=fmt(v.likes+(S.liked[v.id]?1:0));
  q("cmt span").textContent=fmt(n);
  q("save").classList.toggle("on",!!S.saved[v.id]);
@@ -211,26 +211,23 @@ async function remove(i){
  close();render();feed.scrollTop=Math.min(i,V.length-1)*feed.clientHeight;toast("Video deleted");
 }
 mob.onchange=close;
-function shrink(f){return new Promise(res=>{const im=new Image(),rd=new FileReader();im.onload=()=>{const k=Math.min(1,800/Math.max(im.width,im.height)),c=el("canvas");c.width=Math.round(im.width*k);c.height=Math.round(im.height*k);c.getContext("2d").drawImage(im,0,0,c.width,c.height);res(c.toDataURL("image/jpeg",.8))};im.onerror=()=>res(null);rd.onload=()=>{im.src=rd.result};rd.onerror=()=>res(null);rd.readAsDataURL(f)})}
+// Comments made in this browser. Older ones could hold only an image: nothing to show anymore.
+const own=v=>(S.cm[v.id]||[]).filter(c=>c.t);
 function commentEl(c){
  c=Array.isArray(c)?{u:c[0],t:c[1]}:c;
  const d=el("div","cm"),t=c.t||"",urls=Links.find(t).slice(0,2);
  d.append(el("b","","@"+c.u));
  if(!(urls.length==1&&Links.norm(t)==urls[0]))d.append(el("span","",Links.short(t,urls)));
- if(c.img&&c.img.startsWith("data:image/"))d.append(Object.assign(el("img"),{src:c.img,alt:"Attached image"}));
  urls.forEach(u=>d.append(Links.card(u)));
  return d;
 }
 let cmTok=0;
 function comments(i){
  const v=V[i],tok=++cmTok;
- let list=v.remote?null:v.cm.concat(S.cm[v.id]||[]);
+ let list=v.remote?null:v.cm.concat(own(v));
  const nm=el("input","who"),inp=el("input");nm.placeholder="Username";nm.maxLength=24;nm.value=S.name||"";nm.autocapitalize="none";nm.setAttribute("aria-label","Username");
  inp.placeholder="Add a comment or paste a link…";inp.maxLength=1000;inp.setAttribute("aria-label","Your comment");
- const btn=el("button","","Post"),att=el("button","att"),fi=el("input"),th=el("div","thumb");let img=null;
- fi.type="file";fi.accept="image/*";fi.hidden=true;th.hidden=true;att.innerHTML=ic("clip");att.title="Attach an image";att.setAttribute("aria-label","Attach an image");
- att.onclick=()=>fi.click();
- fi.onchange=async()=>{const f=fi.files[0];fi.value="";if(!f)return;img=await shrink(f);if(!img)return toast("Couldn’t read that image.");const rm=el("button","","Remove");rm.onclick=()=>{img=null;th.hidden=true};th.replaceChildren(Object.assign(el("img"),{src:img,alt:""}),rm);th.hidden=false};
+ const btn=el("button","","Post");
  const show=()=>{
   if(tok!=cmTok)return;
   if(!list){pt.textContent="Comments";pb.replaceChildren(el("div","empty","Loading…"));return}
@@ -239,19 +236,19 @@ function comments(i){
   pb.scrollTop=1e9;
  };
  const send=async()=>{
-  const t=inp.value.trim();if((!t&&!img)||btn.disabled||!list)return;
-  const c={u:cleanName(nm.value),t,img};
+  const t=inp.value.trim();if(!t||btn.disabled||!list)return;
+  const c={u:cleanName(nm.value),t};
   if(v.remote){
    btn.disabled=true;
    try{await Store.comment(v,c)}catch(e){console.error(e);btn.disabled=false;return toast("Couldn’t post the comment. Please try again.")}
    btn.disabled=false;v.n++;
   }else (S.cm[v.id]=S.cm[v.id]||[]).push(c);
   list.push(c);if(nm.value.trim())S.name=c.u;
-  inp.value="";img=null;th.hidden=true;persist();show();upd(V.indexOf(v));
+  inp.value="";persist();show();upd(V.indexOf(v));
  };
  btn.onclick=send;inp.onkeydown=e=>{if(e.key=="Enter"&&!e.isComposing)send()};
  const lk=v.link&&Links.card(v.link,{title:v.linkTitle,image:v.linkImage});pl.replaceChildren(...(lk?[lk]:[]));pl.hidden=!lk;
- pf.replaceChildren(th,nm,att,fi,inp,btn);pf.hidden=false;show();
+ pf.replaceChildren(nm,inp,btn);pf.hidden=false;show();
  if(v.remote)Store.comments(v).then(l=>{list=l||[];v.n=list.length;show();const k=V.indexOf(v);if(k>=0)upd(k)}).catch(e=>{console.error(e);if(tok==cmTok)pb.replaceChildren(el("div","empty","Couldn’t load the comments. Close and try again."))});
  if(mob.matches){sh.append(panel);side.classList.remove("open");sh.hidden=false}else{side.append(panel);sh.hidden=true;side.classList.add("open")}
 }
