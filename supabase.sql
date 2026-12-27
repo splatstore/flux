@@ -13,6 +13,9 @@ create table if not exists public.videos (
   key_hash text not null,
   created_at timestamptz not null default now()
 );
+-- Title and image of the link, looked up once when publishing.
+alter table public.videos add column if not exists link_title text not null default '' check (char_length(link_title) <= 140);
+alter table public.videos add column if not exists link_image text not null default '' check (link_image = '' or (link_image ~ '^https://' and char_length(link_image) <= 2000));
 create table if not exists public.comments (
   id bigint generated always as identity primary key,
   video_id uuid not null references public.videos (id) on delete cascade,
@@ -38,16 +41,17 @@ revoke all on public.videos, public.comments, public.reports from anon, authenti
 create or replace function public.feed() returns json
 language sql stable security definer set search_path = '' as $$
   select coalesce(json_agg(v), '[]'::json) from (
-    select id, username, caption, link, path, dur, ar,
+    select id, username, caption, link, link_title, link_image, path, dur, ar,
       (select count(*) from public.comments c where c.video_id = videos.id) as comments
     from public.videos order by created_at desc limit 100
   ) v
 $$;
 
-create or replace function public.publish_video(p_username text, p_caption text, p_link text, p_path text, p_dur real, p_ar real, p_key text)
+drop function if exists public.publish_video(text, text, text, text, real, real, text); -- first version
+create or replace function public.publish_video(p_username text, p_caption text, p_link text, p_link_title text, p_link_image text, p_path text, p_dur real, p_ar real, p_key text)
 returns uuid language sql security definer set search_path = '' as $$
-  insert into public.videos (username, caption, link, path, dur, ar, key_hash)
-  values (p_username, p_caption, p_link, p_path, p_dur, p_ar, encode(sha256(convert_to(p_key, 'UTF8')), 'hex'))
+  insert into public.videos (username, caption, link, link_title, link_image, path, dur, ar, key_hash)
+  values (p_username, p_caption, p_link, p_link_title, p_link_image, p_path, p_dur, p_ar, encode(sha256(convert_to(p_key, 'UTF8')), 'hex'))
   returning id
 $$;
 
@@ -81,7 +85,7 @@ language sql stable security definer set search_path = '' as $$
 $$;
 
 grant execute on function
-  public.feed(), public.publish_video(text, text, text, text, real, real, text), public.delete_video(uuid, text),
+  public.feed(), public.publish_video(text, text, text, text, text, text, real, real, text), public.delete_video(uuid, text),
   public.comments_of(uuid), public.add_comment(uuid, text, text, text), public.report_video(uuid, text), public.video_in_use(text)
 to anon;
 

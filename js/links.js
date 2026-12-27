@@ -54,8 +54,9 @@ const Links=(()=>{
   const d=(await get("https://r.jina.ai/"+u,{Accept:"application/json","X-Engine":engine,"X-Target-Selector":"title"})).data||{},m=d.metadata||{},st=d.httpStatus;
   // Refused rather than missing (bot protection…): let the next source try.
   if(st>=400&&st!=404&&st!=410)throw new Error(st);
+  const gone=st>=400;
   const src=[m["og:image"],m["og:image:url"],m["twitter:image"],m["twitter:image:src"]].flat().find(Boolean);
-  return{title:[m["og:title"]].flat()[0]||d.title,image:src&&img(src,d.finalUrl||d.url||u),live:st>=200&&st<300,final:d.finalUrl};
+  return{title:[m["og:title"]].flat()[0]||d.title,image:src&&img(src,d.finalUrl||d.url||u),live:st>=200&&st<300,gone,final:d.finalUrl};
  };
  async function microlink(u){
   const d=(await get("https://api.microlink.io/?screenshot=true&url="+encodeURIComponent(u))).data||{};
@@ -73,16 +74,19 @@ const Links=(()=>{
   return(await Promise.all([...new Set(all.map(o=>o.hostname))].map(safe))).every(Boolean);
  }
 
- async function load(u){
-  const o=new URL(u);let title,image,live=false,end;
+ // saved: title and image kept with a published video. Only the page's status is looked up then,
+ // so visitors never use up the few microlink requests they have per day.
+ async function load(u,saved){
+  const o=new URL(u);let title=saved&&saved.title,image=saved&&saved.image,live=false,end;
   // Unknown or dangerous domain: load nothing from it.
   if(await safe(o.hostname).catch(()=>true)===false)return{title:"",image:null,ok:false};
   for(const step of [direct,youtube,jina("direct"),jina("browser"),microlink]){
    try{
     const p=await step(u,o);if(!p)continue;
-    title=title||p.title;image=p.image;
+    // Some pages answer with an age check first: trust the title of the source that has the image.
+    if(!image&&p.image){image=p.image;title=p.title||title}else title=title||p.title;
     if(p.live){live=true;end=p.final||end}
-    if(image)break;
+    if(image||p.gone)break;
    }catch(e){}
   }
   const r={title:String(title||"").slice(0,140),image:image||null,ok:false,at:Date.now()};
@@ -90,30 +94,33 @@ const Links=(()=>{
   if(r.image)remember(u,r);
   return r;
  }
- function preview(u){
+ function preview(u,saved){
   if(cache[u]&&Date.now()-cache[u].at<FRESH)return Promise.resolve(cache[u]);
-  if(!pending.has(u))pending.set(u,load(u).finally(()=>pending.delete(u)));
+  if(!pending.has(u))pending.set(u,load(u,saved).finally(()=>pending.delete(u)));
   return pending.get(u);
  }
 
- function card(link){
+ function card(link,saved){
   const u=norm(link);if(!u)return null;
   let shown=u.replace(/^https?:\/\/(www\.)?/,"").replace(/\/$/,"");try{shown=decodeURI(shown)}catch(e){}
   const a=el("a","lk wait"),t=el("span","lkt"),b=el("b","",new URL(u).hostname.replace(/^www\./,"")),s=el("span","lku");
   a.href=u;a.target="_blank";a.rel="noopener noreferrer nofollow";
   s.append(el("span","",shown));t.append(b,s);a.append(t);
-  preview(u).then(p=>{
-   if(p.title)b.textContent=p.title;
+  const put=src=>new Promise(ok=>{
+   const i=new Image();i.alt="";i.referrerPolicy="no-referrer";
+   i.onload=()=>{a.prepend(i);a.classList.remove("wait");ok(true)};i.onerror=()=>ok(false);i.src=src;
+  });
+  (async()=>{
+   const kept=saved&&saved.image&&img(saved.image);
+   if(saved&&saved.title)b.textContent=saved.title;
+   const has=!!kept&&await put(kept),p=await preview(u,has?{title:saved.title,image:kept}:null);
+   if(!has){if(p.title)b.textContent=p.title;if(p.image)await put(p.image)}
    if(p.ok){
     const k=el("span","ok");k.innerHTML=ic("ok");k.title="Link checked: the page answers over https and its site isn’t on Cloudflare’s malware or phishing list";
     k.setAttribute("role","img");k.setAttribute("aria-label","Link checked");s.append(k);
    }
-   if(p.image)return new Promise(ok=>{
-    const i=new Image();i.alt="";i.referrerPolicy="no-referrer";
-    i.onload=()=>{a.prepend(i);ok()};i.onerror=ok;i.src=p.image;
-   });
-  }).catch(()=>{}).then(()=>a.classList.remove("wait"));
+  })().catch(()=>{}).then(()=>a.classList.remove("wait"));
   return a;
  }
- return{norm,find,card};
+ return{norm,find,card,preview};
 })();

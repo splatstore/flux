@@ -26,7 +26,7 @@ Pour retirer les vidéos de démonstration, mets `demos:false` dans le même fic
 
 - **Modération.** N'importe qui peut publier. Les signalements arrivent dans la table `reports` de Supabase. Pour retirer une vidéo, supprime sa ligne dans la table `videos`, puis son fichier dans **Storage**.
 - **Suppression.** On peut supprimer sa vidéo depuis le navigateur qui l'a publiée (menu `…`). Si les données du navigateur sont effacées, seul le propriétaire du site peut le faire.
-- **Images des liens.** Les adresses des liens sont envoyées à YouTube, `r.jina.ai` ou `api.microlink.io` pour trouver leur image. Si rien n'est trouvé, la carte reste grise.
+- **Images des liens.** Les adresses des liens sont envoyées à YouTube, `r.jina.ai` ou `api.microlink.io` pour trouver leur image. Si rien n'est trouvé, la carte reste grise. Pour le lien d'une vidéo, la recherche est faite une seule fois, à la publication, puis enregistrée avec la vidéo.
 - **Coche des liens.** Elle apparaît quand la page répond sans erreur, en `https`, et que son site n'est pas sur la liste de Cloudflare des sites malveillants ou de phishing (seul le nom du site est envoyé à Cloudflare). Ce n'est pas une garantie sur le contenu de la page. Sans confirmation, pas de coche.
 - **Limites gratuites de Supabase.** 50 Mo par fichier. L'espace et le trafic sont plafonnés, et un projet inutilisé est mis en pause : à surveiller si le site a du succès.
 - **« J'aime » et favoris** restent propres à chaque appareil.
