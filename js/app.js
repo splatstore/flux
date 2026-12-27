@@ -216,7 +216,7 @@ function commentEl(c){
  c=Array.isArray(c)?{u:c[0],t:c[1]}:c;
  const d=el("div","cm"),t=c.t||"",urls=Links.find(t).slice(0,2);
  d.append(el("b","","@"+c.u));
- if(!(urls.length==1&&Links.norm(t)==urls[0]))d.append(el("span","",t));
+ if(!(urls.length==1&&Links.norm(t)==urls[0]))d.append(el("span","",Links.short(t,urls)));
  if(c.img&&c.img.startsWith("data:image/"))d.append(Object.assign(el("img"),{src:c.img,alt:"Attached image"}));
  urls.forEach(u=>d.append(Links.card(u)));
  return d;

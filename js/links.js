@@ -25,9 +25,18 @@ const Links=(()=>{
   if(!/^https?:\/\//i.test(s))s="https://"+s;
   try{const o=new URL(s);return /^[^.].*\.[^.]{2,}$/.test(o.hostname)&&!o.username?o.href:null}catch(e){return null}
  }
+ const URLS=/(?:https?:\/\/|www\.)[^\s<>"]+/gi,TAIL=/[.,;:!?)\]]+$/;
  function find(text){
-  const m=(text||"").match(/(?:https?:\/\/|www\.)[^\s<>"]+/gi)||[];
-  return[...new Set(m.map(u=>norm(u.replace(/[.,;:!?)\]]+$/,""))).filter(Boolean))];
+  return[...new Set(((text||"").match(URLS)||[]).map(u=>norm(u.replace(TAIL,""))).filter(Boolean))];
+ }
+ // Site name only: "www.", "m." and a language prefix (en.wikipedia.org) are dropped. Other subdomains
+ // stay, they can belong to someone else than the main site (name.github.io, bt.co.uk…).
+ function site(u){
+  return new URL(u).hostname.replace(/^(www\d?|m|mobile)\.(?=.+\.)/,"").replace(/^(en|fr|de|es|it|pt|nl|ja|jp|ko|zh|ru|us|uk)\.(?=[^.]{4,}\.(com|org|net|tv)$)/,"");
+ }
+ // Text with the given links shortened to their site name.
+ function short(text,urls){
+  return text.replace(URLS,m=>{const k=m.replace(TAIL,""),u=norm(k);return urls.includes(u)?site(u)+m.slice(k.length):m});
  }
 
  const img=(u,base)=>{try{const o=new URL(u,base);if(!/^https?:$/.test(o.protocol))return null;o.protocol="https:";return o.href}catch(e){return null}};
@@ -102,19 +111,18 @@ const Links=(()=>{
 
  function card(link,saved){
   const u=norm(link);if(!u)return null;
-  let shown=u.replace(/^https?:\/\/(www\.)?/,"").replace(/\/$/,"");try{shown=decodeURI(shown)}catch(e){}
-  const a=el("a","lk wait"),t=el("span","lkt"),b=el("b","",new URL(u).hostname.replace(/^www\./,"")),s=el("span","lku");
+  const a=el("a","lk wait"),t=el("span","lkt"),b=el("b"),s=el("span","lku");
+  const name=x=>{if(x)b.textContent=a.title=x};
   a.href=u;a.target="_blank";a.rel="noopener noreferrer nofollow";
-  s.append(el("span","",shown));t.append(b,s);a.append(t);
+  s.append(el("span","",site(u)));t.append(b,s);a.append(t);name(saved&&saved.title);
   const put=src=>new Promise(ok=>{
    const i=new Image();i.alt="";i.referrerPolicy="no-referrer";
    i.onload=()=>{a.prepend(i);a.classList.remove("wait");ok(true)};i.onerror=()=>ok(false);i.src=src;
   });
   (async()=>{
    const kept=saved&&saved.image&&img(saved.image);
-   if(saved&&saved.title)b.textContent=saved.title;
    const has=!!kept&&await put(kept),p=await preview(u,has?{title:saved.title,image:kept}:null);
-   if(!has){if(p.title)b.textContent=p.title;if(p.image)await put(p.image)}
+   if(!has){name(p.title);if(p.image)await put(p.image)}
    if(p.ok){
     const k=el("span","ok");k.innerHTML=ic("ok");k.title="Link checked: the page answers over https and its site isn’t on Cloudflare’s malware or phishing list";
     k.setAttribute("role","img");k.setAttribute("aria-label","Link checked");s.append(k);
@@ -122,5 +130,5 @@ const Links=(()=>{
   })().catch(()=>{}).then(()=>a.classList.remove("wait"));
   return a;
  }
- return{norm,find,card,preview};
+ return{norm,find,short,card,preview};
 })();
