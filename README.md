@@ -29,7 +29,8 @@ Pour retirer les vidéos de démonstration, mets `demos:false` dans le même fic
 - **Images des liens.** Les adresses des liens sont envoyées à YouTube, `r.jina.ai` ou `api.microlink.io` pour trouver leur image. Si rien n'est trouvé, la carte reste grise. Pour le lien d'une vidéo, la recherche est faite une seule fois, à la publication, puis enregistrée avec la vidéo.
 - **Coche des liens.** Elle apparaît quand la page répond sans erreur, en `https`, et que son site n'est pas sur la liste de Cloudflare des sites malveillants ou de phishing (seul le nom du site est envoyé à Cloudflare). Ce n'est pas une garantie sur le contenu de la page. Sans confirmation, pas de coche.
 - **Limites gratuites de Supabase.** 50 Mo par fichier. L'espace et le trafic sont plafonnés, et un projet inutilisé est mis en pause : à surveiller si le site a du succès.
-- **« J'aime » et favoris** restent propres à chaque appareil.
+- **Photos de profil.** Elles sont facultatives : sans photo, la première lettre du username s'affiche. La photo choisie est réduite à 96 × 96 pixels, retenue sur l'appareil et publiée avec chaque vidéo et chaque commentaire. Comme il n'y a pas de comptes, rien n'empêche d'utiliser le username ou la photo de quelqu'un d'autre.
+- **« J'aime » (vidéos et commentaires), favoris et abonnements** restent propres à chaque appareil. On suit un username : toutes les vidéos publiées sous ce nom sont concernées.
 
 ## Essayer sur son ordinateur
 

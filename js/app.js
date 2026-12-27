@@ -11,14 +11,42 @@ const $=s=>document.querySelector(s);
 const el=(t,c,x)=>{const e=document.createElement(t);if(c)e.className=c;if(x)e.textContent=x;return e};
 const ic=n=>`<svg class="ic"><use href="#i-${n}"/></svg>`;
 const fmt=n=>n>=1000?(n/1000).toFixed(1).replace(".0","")+"K":String(n);
-let S={liked:{},saved:{},flag:{},cm:{}};
+let S={liked:{},saved:{},flag:{},cm:{},cl:{},follow:{}};
 try{S=Object.assign(S,JSON.parse(localStorage.getItem("fv")||"{}"))}catch(e){}
 const persist=()=>{try{localStorage.setItem("fv",JSON.stringify(S))}catch(e){}};
 const cleanName=s=>s.replace(/[@\s]/g,"").slice(0,24)||"guest";
-const feed=$("#feed"),side=$("#side"),panel=$(".panel"),mob=matchMedia("(max-width:760px),(orientation:portrait)"),sh=$("#sheet"),pt=$("#pt"),pl=$("#pl"),pb=$("#pb"),pf=$("#pf"),prev=$("#prev"),next=$("#next");
+const feed=$("#feed"),side=$("#side"),panel=$(".panel"),mob=matchMedia("(max-width:760px),(orientation:portrait)"),sh=$("#sheet"),pt=$("#pt"),pl=$("#pl"),pb=$("#pb"),pc=$("#pc"),pf=$("#pf"),prev=$("#prev"),next=$("#next");
 let items=[],cur=0,tt;
 
 function toast(m){const t=$("#toast");t.textContent=m;t.classList.add("on");clearTimeout(tt);tt=setTimeout(()=>t.classList.remove("on"),2400+m.length*20)}
+
+// Profile photo in a circle, or the username's first letter without one.
+function avatar(user,pic){
+ const a=el("span","av");a.setAttribute("aria-hidden","true");
+ if(/^data:image\/jpeg;base64,/.test(pic||""))a.append(Object.assign(el("img"),{src:pic,alt:""}));
+ else a.textContent=([...user.replace("@","")][0]||"").toUpperCase();
+ return a;
+}
+// Button next to a username field to choose one's photo, remembered like the username.
+function face(){const b=el("button","av pick");b.type="button";b.onclick=()=>S.pic?popup(b,[["user","Change photo",()=>$("#pic").click()],["trash","Remove photo",()=>setPic("")]]):$("#pic").click();return paintFace(b)}
+function paintFace(b){
+ const t=S.pic?"Your profile photo":"Add a profile photo";b.title=t;b.setAttribute("aria-label",t);
+ if(S.pic)b.replaceChildren(Object.assign(el("img"),{src:S.pic,alt:""}));else b.innerHTML=ic("user");
+ return b;
+}
+function setPic(p){S.pic=p;persist();document.querySelectorAll(".pick").forEach(paintFace)}
+// Published with every video and comment: cropped to a small square.
+$("#pic").onchange=e=>{
+ const f=e.target.files[0];e.target.value="";if(!f)return;
+ const i=new Image(),u=URL.createObjectURL(f),N=96,fail=()=>{URL.revokeObjectURL(u);toast("Couldn’t read that image.")};
+ i.onerror=fail;
+ i.onload=()=>{
+  const n=Math.min(i.width,i.height),c=el("canvas"),x=c.getContext("2d");if(!n)return fail();
+  c.width=c.height=N;x.fillStyle="#fff";x.fillRect(0,0,N,N);x.imageSmoothingQuality="high";
+  x.drawImage(i,(i.width-n)/2,(i.height-n)/2,n,n,0,0,N,N);URL.revokeObjectURL(u);setPic(c.toDataURL("image/jpeg",.8));
+ };
+ i.src=u;
+};
 
 function draw(c,v,t){
  const x=c.getContext("2d"),w=c.width,h=c.height,H=v.hue,g=x.createLinearGradient(0,0,0,h);
@@ -40,6 +68,9 @@ function render(){
   const s=el("section","slide"),r=v.ar||v.r||9/16,cw=r>=1?640:Math.round(640*r),ch=r>=1?Math.round(640/r):640;s.dataset.i=i;s.style.setProperty("--ar",r);
   s.innerHTML=`<div class="player">${v.src?`<video class="media" loop playsinline preload="${i<2?"auto":"none"}"></video>`:`<canvas class="media" width="${cw}" height="${ch}"></canvas>`}<div class="pp">${ic("play")}</div><div class="info"><b class="usr"></b><span class="cap"></span></div><div class="track" aria-label="Progress bar"><div class="bar"></div></div></div><div class="actions">${["like","cmt","save","more"].map(k=>`<button class="act ${k}" data-k="${k}" aria-label="${L[k]}"><i>${ic(I[k])}</i>${k=="like"||k=="cmt"?"<span></span>":""}</button>`).join("")}</div>`;
   s.querySelector(".usr").textContent=v.user;s.querySelector(".cap").textContent=v.cap;
+  // No "+" on one's own videos.
+  const fo=el(v.own?"div":"button","act follow");fo.dataset.k="follow";fo.append(avatar(v.user,v.pic));if(!v.own)fo.append(el("span","fb"));
+  s.querySelector(".actions").prepend(fo);
   const lk=v.link&&Links.card(v.link,{title:v.linkTitle,image:v.linkImage});if(lk)s.querySelector(".info").prepend(lk);
   feed.append(s);
   const cv=s.querySelector("canvas.media"),vd=s.querySelector("video");
@@ -55,6 +86,10 @@ function upd(i){
  q("like").classList.toggle("on",!!S.liked[v.id]);q("like span").textContent=fmt(v.likes+(S.liked[v.id]?1:0));
  q("cmt span").textContent=fmt(n);
  q("save").classList.toggle("on",!!S.saved[v.id]);
+ if(!v.own){
+  const on=!!S.follow[v.user],f=q("follow");q("fb").innerHTML=ic(on?"ok":"plus");
+  f.title=(on?"Unfollow ":"Follow ")+v.user;f.setAttribute("aria-label",f.title);
+ }
 }
 
 function setP(it,p){
@@ -177,19 +212,27 @@ function tick(ts){
 }
 
 function like(i,on){const id=V[i].id;S.liked[id]=on?true:!S.liked[id];persist();upd(i)}
+// Remembered on this device, by username.
+function follow(i){
+ const u=V[i].user;if(V[i].own)return;
+ if(S.follow[u])delete S.follow[u];else S.follow[u]=1;
+ persist();V.forEach((v,k)=>{if(v.user==u)upd(k)});toast((S.follow[u]?"Following ":"Unfollowed ")+u);
+}
 function close(){sh.hidden=true;side.classList.remove("open")}
-function openSheet(title,...body){pt.textContent=title;pl.hidden=pf.hidden=true;pb.replaceChildren(...body);sh.append(panel);side.classList.remove("open");sh.hidden=false}
+function openSheet(title,...body){pt.textContent=title;pl.hidden=pf.hidden=true;pc.replaceChildren(...body);sh.append(panel);side.classList.remove("open");sh.hidden=false;pb.scrollTop=0}
 let mn;
 function closeMenu(){if(mn){mn.remove();mn=null}}
-document.addEventListener("pointerdown",e=>{if(mn&&!mn.contains(e.target)&&!e.target.closest(".more"))closeMenu()});
+document.addEventListener("pointerdown",e=>{if(mn&&!mn.contains(e.target)&&!e.target.closest(".more,.pick"))closeMenu()});
 feed.addEventListener("scroll",closeMenu,{passive:true});
-function menu(i,b){
- if(mn&&mn.dataset.i==i){closeMenu();return}
+function menu(i,b){popup(b,[["share","Share",()=>share(i)],V[i].own?["trash","Delete",()=>remove(i)]:["flag","Report",()=>report(i)]])}
+function popup(b,list){
+ if(mn&&mn.from==b){closeMenu();return}
  closeMenu();
- const r=b.getBoundingClientRect();mn=el("div","menu");mn.dataset.i=i;
- [["share","Share",share],V[i].own?["trash","Delete",remove]:["flag","Report",report]].forEach(([k,t,fn])=>{const m=el("button","",t);m.insertAdjacentHTML("afterbegin",ic(k));m.onclick=()=>{closeMenu();fn(i)};mn.append(m)});
+ const r=b.getBoundingClientRect();mn=el("div","menu");mn.from=b;
+ list.forEach(([k,t,fn])=>{const m=el("button","",t);m.insertAdjacentHTML("afterbegin",ic(k));m.onclick=()=>{closeMenu();fn()};mn.append(m)});
  document.body.append(mn);
- mn.style.right=innerWidth-r.left+8+"px";mn.style.top=Math.max(8,Math.min(r.top,innerHeight-mn.offsetHeight-8))+"px";
+ if(r.left>mn.offsetWidth+16)mn.style.right=innerWidth-r.left+8+"px";else mn.style.left=r.right+8+"px";
+ mn.style.top=Math.max(8,Math.min(r.top,innerHeight-mn.offsetHeight-8))+"px";
 }
 async function share(i){
  const v=V[i],text=[v.user+(v.cap?" – "+v.cap:""),v.link].filter(Boolean).join("\n"),d={title:"Video feed",text,url:location.href.split("#")[0]+"#"+v.id};
@@ -207,50 +250,56 @@ async function share(i){
 async function remove(i){
  const v=V[i];if(!confirm("Delete this video? This can’t be undone."))return;
  try{await Store.remove(v)}catch(e){console.error(e);return toast("Couldn’t delete the video. Please try again.")}
- V.splice(V.indexOf(v),1);["liked","saved","flag","cm"].forEach(k=>delete S[k][v.id]);persist();
+ V.splice(V.indexOf(v),1);["liked","saved","flag","cm","cl"].forEach(k=>delete S[k][v.id]);persist();
  close();render();feed.scrollTop=Math.min(i,V.length-1)*feed.clientHeight;toast("Video deleted");
 }
 mob.onchange=close;
 // Comments made in this browser. Older ones could hold only an image: nothing to show anymore.
 const own=v=>(S.cm[v.id]||[]).filter(c=>c.t);
-function commentEl(c){
- c=Array.isArray(c)?{u:c[0],t:c[1]}:c;
- const d=el("div","cm"),t=c.t||"",urls=Links.find(t).slice(0,2);
+function commentEl(v,c,k){
+ c=Array.isArray(c)?{u:c[0],t:c[1]}:c;k=c.id||k;
+ const row=el("div","cm"),d=el("div","cmt"),h=el("button","cl"),t=c.t||"",urls=Links.find(t).slice(0,2);
+ const heart=()=>{const on=!!(S.cl[v.id]||{})[k];h.innerHTML=ic("heart")+(on?"<span>1</span>":"");h.classList.toggle("on",on);h.setAttribute("aria-pressed",on)};
+ h.setAttribute("aria-label","Like this comment");heart();
+ h.onclick=()=>{const l=S.cl[v.id]=S.cl[v.id]||{};if(l[k])delete l[k];else l[k]=1;persist();heart()};
  d.append(el("b","","@"+c.u));
  if(!(urls.length==1&&Links.norm(t)==urls[0]))d.append(el("span","",Links.short(t,urls)));
  urls.forEach(u=>d.append(Links.card(u)));
- return d;
+ row.append(avatar(c.u,c.p),d,h);
+ return row;
 }
 let cmTok=0;
 function comments(i){
  const v=V[i],tok=++cmTok;
  let list=v.remote?null:v.cm.concat(own(v));
- const nm=el("input","who"),inp=el("input");nm.placeholder="Username";nm.maxLength=24;nm.value=S.name||"";nm.autocapitalize="none";nm.setAttribute("aria-label","Username");
+ const who=el("div","who"),nm=el("input"),inp=el("input");nm.placeholder="Username";nm.maxLength=24;nm.value=S.name||"";nm.autocapitalize="none";nm.setAttribute("aria-label","Username");
  inp.placeholder="Add a comment or paste a link…";inp.maxLength=1000;inp.setAttribute("aria-label","Your comment");
  const btn=el("button","","Post");
  const show=()=>{
   if(tok!=cmTok)return;
-  if(!list){pt.textContent="Comments";pb.replaceChildren(el("div","empty","Loading…"));return}
+  if(!list){pt.textContent="Comments";pc.replaceChildren(el("div","empty","Loading…"));return}
   pt.textContent=list.length+(list.length==1?" comment":" comments");
-  pb.replaceChildren(...(list.length?list.map(commentEl):[el("div","empty","No comments yet. Start the conversation.")]));
-  pb.scrollTop=1e9;
+  pc.replaceChildren(...(list.length?list.map((c,k)=>commentEl(v,c,k)):[el("div","empty","No comments yet. Start the conversation.")]));
  };
  const send=async()=>{
   const t=inp.value.trim();if(!t||btn.disabled||!list)return;
-  const c={u:cleanName(nm.value),t};
+  const c={u:cleanName(nm.value),t,p:S.pic||""};
   if(v.remote){
    btn.disabled=true;
-   try{await Store.comment(v,c)}catch(e){console.error(e);btn.disabled=false;return toast("Couldn’t post the comment. Please try again.")}
+   try{c.id=await Store.comment(v,c)}catch(e){console.error(e);btn.disabled=false;return toast("Couldn’t post the comment. Please try again.")}
    btn.disabled=false;v.n++;
   }else (S.cm[v.id]=S.cm[v.id]||[]).push(c);
   list.push(c);if(nm.value.trim())S.name=c.u;
-  inp.value="";persist();show();upd(V.indexOf(v));
+  inp.value="";persist();show();pb.scrollTop=1e9;upd(V.indexOf(v));
  };
  btn.onclick=send;inp.onkeydown=e=>{if(e.key=="Enter"&&!e.isComposing)send()};
- const lk=v.link&&Links.card(v.link,{title:v.linkTitle,image:v.linkImage});pl.replaceChildren(...(lk?[lk]:[]));pl.hidden=!lk;
- pf.replaceChildren(nm,inp,btn);pf.hidden=false;show();
- if(v.remote)Store.comments(v).then(l=>{list=l||[];v.n=list.length;show();const k=V.indexOf(v);if(k>=0)upd(k)}).catch(e=>{console.error(e);if(tok==cmTok)pb.replaceChildren(el("div","empty","Couldn’t load the comments. Close and try again."))});
+ const lk=v.link&&Links.card(v.link,{title:v.linkTitle,image:v.linkImage});pl.hidden=!lk;pl.replaceChildren();
+ // The link is shown like a first comment by the video's author, without a like button.
+ if(lk){const row=el("div","cm"),d=el("div","cmt");d.append(el("b","",v.user),lk);row.append(avatar(v.user,v.pic),d);pl.append(row)}
+ who.append(face(),nm);pf.replaceChildren(who,inp,btn);pf.hidden=false;show();
+ if(v.remote)Store.comments(v).then(l=>{list=l||[];v.n=list.length;show();const k=V.indexOf(v);if(k>=0)upd(k)}).catch(e=>{console.error(e);if(tok==cmTok)pc.replaceChildren(el("div","empty","Couldn’t load the comments. Close and try again."))});
  if(mob.matches){sh.append(panel);side.classList.remove("open");sh.hidden=false}else{side.append(panel);sh.hidden=true;side.classList.add("open")}
+ pb.scrollTop=0;
 }
 function report(i){
  const v=V[i];
@@ -272,6 +321,7 @@ feed.addEventListener("click",e=>{
  if(a){
   const k=a.dataset.k,id=V[i].id;
   if(k=="like")like(i);
+  else if(k=="follow")follow(i);
   else if(k=="save"){S.saved[id]=!S.saved[id];persist();upd(i);toast(S.saved[id]?"Video saved":"Removed from saved")}
   else if(k=="cmt")comments(i);
   else menu(i,a);

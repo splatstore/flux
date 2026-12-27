@@ -45,7 +45,7 @@ const Shared=(()=>{
   return t?JSON.parse(t):null;
  };
  const keys=()=>S.keys||(S.keys={});
- const item=v=>({id:v.id,user:"@"+v.username,cap:v.caption,link:v.link,linkTitle:v.link_title,linkImage:v.link_image,dur:v.dur,ar:v.ar,n:v.comments||0,path:v.path,
+ const item=v=>({id:v.id,user:"@"+v.username,pic:v.avatar,cap:v.caption,link:v.link,linkTitle:v.link_title,linkImage:v.link_image,dur:v.dur,ar:v.ar,n:v.comments||0,path:v.path,
   src:base+"/storage/v1/object/public/videos/"+v.path,remote:true,own:!!keys()[v.id]});
  const drop=path=>call("/storage/v1/object/videos/"+path,{method:"DELETE"}).catch(()=>{});
  return{
@@ -56,8 +56,8 @@ const Shared=(()=>{
    const path=crypto.randomUUID()+{"video/webm":".webm","video/quicktime":".mov","video/mp4":".mp4"}[type],secret=crypto.randomUUID();
    await call("/storage/v1/object/videos/"+path,{method:"POST",headers:{"Content-Type":type,"cache-control":"max-age=31536000"},body:v.blob});
    try{
-    const row={username:v.user.slice(1),caption:v.cap,link:v.link,link_title:v.linkTitle,link_image:v.linkImage.length>2000?"":v.linkImage,path,dur:v.dur,ar:v.ar};
-    const id=await rpc("publish_video",{p_username:row.username,p_caption:row.caption,p_link:row.link,p_link_title:row.link_title,p_link_image:row.link_image,p_path:path,p_dur:row.dur,p_ar:row.ar,p_key:secret});
+    const row={username:v.user.slice(1),avatar:v.pic,caption:v.cap,link:v.link,link_title:v.linkTitle,link_image:v.linkImage.length>2000?"":v.linkImage,path,dur:v.dur,ar:v.ar};
+    const id=await rpc("publish_video",{p_username:row.username,p_caption:row.caption,p_link:row.link,p_link_title:row.link_title,p_link_image:row.link_image,p_path:path,p_dur:row.dur,p_ar:row.ar,p_key:secret,p_avatar:row.avatar});
     keys()[id]=secret;persist();
     return item({...row,id});
    }catch(e){drop(path);throw e}
@@ -68,7 +68,7 @@ const Shared=(()=>{
    await drop(v.path);delete keys()[v.id];persist();
   },
   comments:v=>rpc("comments_of",{p_video:v.id}),
-  comment:(v,c)=>rpc("add_comment",{p_video:v.id,p_username:c.u,p_body:c.t}),
+  comment:(v,c)=>rpc("add_comment",{p_video:v.id,p_username:c.u,p_body:c.t,p_avatar:c.p}),
   report:(v,reason)=>rpc("report_video",{p_video:v.id,p_reason:reason})
  };
 })();

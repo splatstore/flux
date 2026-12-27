@@ -119,7 +119,7 @@ const Recorder=(()=>{
   try{
    // Usually ready already: the lookup starts as soon as the link is typed.
    const p=u&&await Promise.race([Links.preview(u),new Promise(r=>setTimeout(r,15000))])||{};
-   const v=await Store.add({user:"@"+user,cap:cap.value.trim(),link:u||"",linkTitle:p.title||"",linkImage:p.image||"",blob:clip.blob,dur:clip.dur,ar:Math.max(.2,Math.min(5,ar))});
+   const v=await Store.add({user:"@"+user,cap:cap.value.trim(),link:u||"",linkTitle:p.title||"",linkImage:p.image||"",pic:S.pic||"",blob:clip.blob,dur:clip.dur,ar:Math.max(.2,Math.min(5,ar))});
    S.name=user;persist();resume=false;shut();cap.value=link.value="";linkPreview();
    addVideo(v);toast("Video published");
   }catch(x){console.error(x);toast(Store.shared?"Couldn’t publish the video. Check your connection and try again.":"Couldn’t save the video: this browser’s storage is full or blocked.")}
@@ -141,6 +141,7 @@ const Recorder=(()=>{
  const leave=()=>{if(busy)return;if((clip||recording())&&!confirm("Discard this video?"))return;shut()};
 
  $("#rnote").textContent=Store.shared?"Everyone visiting the site will see it.":"Saved on this device only: shared storage isn’t set up yet.";
+ $("#rwho").prepend(face());
  $("#new").onclick=open;
  $("#rx").onclick=leave;
  go.onclick=()=>recording()?stop():start();

@@ -23,6 +23,9 @@ create table if not exists public.comments (
   body text not null check (char_length(body) between 1 and 1000),
   created_at timestamptz not null default now()
 );
+-- Profile photos: small square JPEGs, optional.
+alter table public.videos add column if not exists avatar text not null default '' check (avatar = '' or (avatar ~ '^data:image/jpeg;base64,[A-Za-z0-9+/=]+$' and char_length(avatar) <= 16000));
+alter table public.comments add column if not exists avatar text not null default '' check (avatar = '' or (avatar ~ '^data:image/jpeg;base64,[A-Za-z0-9+/=]+$' and char_length(avatar) <= 16000));
 create index if not exists comments_video on public.comments (video_id, id);
 create table if not exists public.reports (
   id bigint generated always as identity primary key,
@@ -39,17 +42,19 @@ revoke all on public.videos, public.comments, public.reports from anon, authenti
 create or replace function public.feed() returns json
 language sql stable security definer set search_path = '' as $$
   select coalesce(json_agg(v), '[]'::json) from (
-    select id, username, caption, link, link_title, link_image, path, dur, ar,
+    select id, username, avatar, caption, link, link_title, link_image, path, dur, ar,
       (select count(*) from public.comments c where c.video_id = videos.id and c.body <> '') as comments
     from public.videos order by created_at desc limit 100
   ) v
 $$;
 
-drop function if exists public.publish_video(text, text, text, text, real, real, text); -- first version
-create or replace function public.publish_video(p_username text, p_caption text, p_link text, p_link_title text, p_link_image text, p_path text, p_dur real, p_ar real, p_key text)
+-- Earlier versions of this file.
+drop function if exists public.publish_video(text, text, text, text, real, real, text);
+drop function if exists public.publish_video(text, text, text, text, text, text, real, real, text);
+create or replace function public.publish_video(p_username text, p_caption text, p_link text, p_link_title text, p_link_image text, p_path text, p_dur real, p_ar real, p_key text, p_avatar text)
 returns uuid language sql security definer set search_path = '' as $$
-  insert into public.videos (username, caption, link, link_title, link_image, path, dur, ar, key_hash)
-  values (p_username, p_caption, p_link, p_link_title, p_link_image, p_path, p_dur, p_ar, encode(sha256(convert_to(p_key, 'UTF8')), 'hex'))
+  insert into public.videos (username, caption, link, link_title, link_image, path, dur, ar, key_hash, avatar)
+  values (p_username, p_caption, p_link, p_link_title, p_link_image, p_path, p_dur, p_ar, encode(sha256(convert_to(p_key, 'UTF8')), 'hex'), p_avatar)
   returning id
 $$;
 
@@ -63,14 +68,16 @@ $$;
 
 create or replace function public.comments_of(p_video uuid) returns json
 language sql stable security definer set search_path = '' as $$
-  select coalesce(json_agg(json_build_object('u', c.username, 't', c.body) order by c.id), '[]'::json)
+  select coalesce(json_agg(json_build_object('id', c.id, 'u', c.username, 'p', c.avatar, 't', c.body) order by c.id), '[]'::json)
   from (select * from public.comments where video_id = p_video and body <> '' order by id desc limit 200) c
 $$;
 
-drop function if exists public.add_comment(uuid, text, text, text); -- first version, with images
-create or replace function public.add_comment(p_video uuid, p_username text, p_body text) returns void
+-- Earlier versions of this file.
+drop function if exists public.add_comment(uuid, text, text);
+drop function if exists public.add_comment(uuid, text, text, text);
+create or replace function public.add_comment(p_video uuid, p_username text, p_body text, p_avatar text) returns bigint
 language sql security definer set search_path = '' as $$
-  insert into public.comments (video_id, username, body) values (p_video, p_username, p_body)
+  insert into public.comments (video_id, username, body, avatar) values (p_video, p_username, p_body, p_avatar) returning id
 $$;
 
 create or replace function public.report_video(p_video uuid, p_reason text) returns void
@@ -84,8 +91,8 @@ language sql stable security definer set search_path = '' as $$
 $$;
 
 grant execute on function
-  public.feed(), public.publish_video(text, text, text, text, text, text, real, real, text), public.delete_video(uuid, text),
-  public.comments_of(uuid), public.add_comment(uuid, text, text), public.report_video(uuid, text), public.video_in_use(text)
+  public.feed(), public.publish_video(text, text, text, text, text, text, real, real, text, text), public.delete_video(uuid, text),
+  public.comments_of(uuid), public.add_comment(uuid, text, text, text), public.report_video(uuid, text), public.video_in_use(text)
 to anon;
 
 -- Video files: 50 MB at most (the free plan's limit), video formats only.
